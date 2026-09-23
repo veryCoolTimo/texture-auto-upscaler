@@ -39,14 +39,13 @@ def _fmt_eta(sec: float | None) -> str:
 
 
 def run_remaster(game_dir: Path, out_dir: Path | None, *,
-                  ask: Callable[[str, list[str], str], str] = rich_ask,
-                  engine_factory=load_upscaler,
-                  bench_runner=run_bench,
-                  bench_loader=load_bench) -> int:
+                 ask: Callable[[str, list[str], str], str] = rich_ask,
+                 engine_factory=load_upscaler,
+                 bench_runner=run_bench,
+                 bench_loader=load_bench,
+                 preset: str | None = None) -> int:
     game_dir = Path(game_dir)
     out_dir = Path(out_dir) if out_dir else Path.cwd() / f"texup-out-{game_dir.name}"
-
-    # 1. scan (or load existing manifest)
     if (out_dir / MANIFEST_NAME).exists():
         prj = Project.load(out_dir)
     else:
@@ -72,6 +71,12 @@ def run_remaster(game_dir: Path, out_dir: Path | None, *,
 
     # 3. questions (only on first run — skipped once answers are persisted)
     answers = dict(prj.wizard)
+    if preset is not None and preset not in PRESETS:
+        raise ValueError(f"unknown preset: {preset!r} (choose from {', '.join(PRESETS)})")
+    if preset is not None and answers.get("preset") != preset:
+        # CLI flag overrides whatever was persisted from a previous run.
+        answers["preset"] = preset
+        prj.set_wizard(answers)
     if "preset" not in answers:
         bench_data = bench_loader()
         if bench_data is None:
@@ -85,7 +90,10 @@ def run_remaster(game_dir: Path, out_dir: Path | None, *,
         for name in PRESETS:
             eta = estimate_seconds(prj, name, bench_data) if bench_data else None
             console.print(f"  [bold]{name}[/bold]: {_fmt_eta(eta)}")
-        answers["preset"] = ask("Quality mode", list(PRESETS), "detailed")
+        if preset is not None:
+            answers["preset"] = preset
+        else:
+            answers["preset"] = ask("Quality mode", list(PRESETS), "detailed")
         answers["apply_mode"] = ask(
             "Write into the game (game, with backup) or output folder only (folder)?",
             ["game", "folder"], "folder")

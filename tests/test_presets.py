@@ -12,7 +12,7 @@ def _item(meta=None):
 
 
 def test_presets_shape():
-    assert set(PRESETS) == {"faithful", "detailed"}
+    assert set(PRESETS) == {"faithful", "detailed", "anime", "generative"}
     for mapping in PRESETS.values():
         assert set(mapping) == {"diffuse", "material", "ui"}
     assert DEFAULT_PRESET == "detailed"

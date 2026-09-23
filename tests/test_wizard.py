@@ -81,4 +81,36 @@ def test_bench_failure_degrades_gracefully(tmp_path):
     code = run_remaster(game, out, ask=lambda q, c, d: next(answers),
                         engine_factory=fake_factory, bench_runner=failing_bench,
                         bench_loader=lambda: None)
+
+def test_preset_flag_skips_quality_question(tmp_path):
+    game = _game(tmp_path)
+    out = tmp_path / "out"
+    answers = iter(["folder"])
+    code = run_remaster(game, out, ask=lambda q, c, d: next(answers),
+                        engine_factory=fake_factory, bench_runner=fake_bench,
+                        preset="generative")
     assert code == 0
+    prj = Project.load(out)
+    assert prj.wizard["preset"] == "generative"
+
+
+def test_preset_flag_overrides_persisted_answer(tmp_path):
+    game = _game(tmp_path)
+    out = tmp_path / "out"
+    answers = iter(["detailed", "folder"])
+    run_remaster(game, out, ask=lambda q, c, d: next(answers),
+                 engine_factory=fake_factory, bench_runner=fake_bench)
+    assert Project.load(out).wizard["preset"] == "detailed"
+
+    code = run_remaster(game, out, ask=lambda q, c, d: next(answers),
+                        engine_factory=fake_factory, bench_runner=fake_bench,
+                        preset="generative")
+    assert code == 0
+    assert Project.load(out).wizard["preset"] == "generative"
+
+
+def test_preset_flag_rejects_unknown_preset(tmp_path):
+    import pytest
+    game = _game(tmp_path)
+    with pytest.raises(ValueError, match="unknown preset"):
+        run_remaster(game, tmp_path / "out", preset="nope")

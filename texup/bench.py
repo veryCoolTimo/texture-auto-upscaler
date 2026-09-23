@@ -32,7 +32,11 @@ def run_bench(engine_factory: Callable[[str], Upscaler] = load_upscaler,
     rng = np.random.default_rng(42)
     rates: dict[str, float] = {}
     for name in models or default_models():
-        engine = engine_factory(name)
+        try:
+            engine = engine_factory(name)
+        except Exception as e:  # noqa: BLE001 — model unavailable (e.g. VOSR weights): keep going
+            print(f"bench: skipping {name} ({e})")
+            continue
         mpx = 0.0
         elapsed = 0.0
         for i, (w, h) in enumerate(_SIZES):

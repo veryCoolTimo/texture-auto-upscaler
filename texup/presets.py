@@ -11,6 +11,16 @@ PRESETS: dict[str, dict[str, str]] = {
         "material": "remacri",
         "ui": "remacri",
     },
+    "anime": {
+        "diffuse": "realesrgan-anime",
+        "material": "realesrgan-anime",
+        "ui": "realesrgan-anime",
+    },
+    "generative": {
+        "diffuse": "vosr2",
+        "material": "vosr2",
+        "ui": "vosr2",
+    },
 }
 
 DEFAULT_PRESET = "detailed"

@@ -36,14 +36,16 @@ def upscale(
     sample: int = typer.Option(None, help="Process at most N textures per class"),
     max_size: int = typer.Option(4096, help="Max long side of the result"),
     compare: bool = typer.Option(False, help="Write side-by-side before/after PNGs"),
+    preset: str = typer.Option(None, help="Quality preset: faithful, detailed, anime, generative"),
 ):
     """Upscale pending textures from the manifest in OUT dir."""
     from texup.pipeline import process
+    from texup.presets import DEFAULT_PRESET
     from texup.project import Project
-
     prj = Project.load(out)
     only_list = [s.strip() for s in only.split(",")] if only else None
-    stats = process(prj, out, only=only_list, sample=sample, max_size=max_size, compare=compare)
+    stats = process(prj, out, only=only_list, sample=sample, max_size=max_size,
+                    compare=compare, preset=preset or DEFAULT_PRESET)
     typer.echo(f"done={stats['done']} failed={stats['failed']}")
     _print_summary(prj)
 
@@ -58,11 +60,13 @@ def apply(out: Path, force: bool = typer.Option(False, help="Apply even if game 
 
 
 @app.command()
-def remaster(game_dir: str, out: str = typer.Option(None, help="Output folder (default: ./texup-out-<game>)")):
+def remaster(game_dir: str, out: str = typer.Option(None, help="Output folder (default: ./texup-out-<game>)"),
+             preset: str = typer.Option(None, help="Quality preset: faithful, detailed, anime, generative (skips the quality question)")):
     """One command: scan -> a couple of questions -> silent run with progress."""
     from texup.wizard import run_remaster
 
-    raise typer.Exit(run_remaster(Path(game_dir), Path(out) if out else None))
+    raise typer.Exit(run_remaster(Path(game_dir), Path(out) if out else None,
+                                  preset=preset))
 
 
 @app.command()
@@ -84,15 +88,15 @@ def bench():
     for name, rate in data["rates"].items():
         typer.echo(f"  {name}: {rate} Mpx/s")
 
-
 @app.command()
-def preview(texture: Path, max_size: int = 4096):
+def preview(texture: Path, max_size: int = 4096, preset: str = typer.Option(None, help="Quality preset: faithful, detailed, anime, generative")):
     """Upscale a single texture file, write before/after PNGs next to it."""
     from PIL import Image
 
     from texup.classify import classify
     from texup.codecs import find_codec
     from texup.engine import load_upscaler
+    from texup.presets import DEFAULT_PRESET
     from texup.router import resize_classic, route_for
 
     codec = find_codec(texture)
@@ -101,7 +105,7 @@ def preview(texture: Path, max_size: int = 4096):
         raise typer.Exit(1)
     for item in codec.decode(texture):
         c = classify(item)
-        route = route_for(c.klass, item)
+        route = route_for(c.klass, item, preset or DEFAULT_PRESET)
         px = route.pre(item.pixels) if route.pre else item.pixels
         if route.model is None:
             up = resize_classic(px, 4)

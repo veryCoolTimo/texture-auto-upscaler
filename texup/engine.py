@@ -145,6 +145,10 @@ def load_upscaler(model_name: str, device: str | None = None) -> Upscaler:
 
     from texup.models import MODELS, get_model_path
 
+    if model_name == "vosr2":
+        from texup.vosr_engine import VosrUpscaler
+        return VosrUpscaler(device=device)
+
     path = get_model_path(model_name)
     loaded = ModelLoader().load_from_file(str(path))
     return Upscaler(loaded.model, MODELS[model_name].scale, device)

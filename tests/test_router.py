@@ -25,6 +25,13 @@ def test_font_has_no_model():
 def test_diffuse_uses_remacri():
     assert route_for("diffuse", _item()).model == "remacri"
 
+def test_generative_preset_routes_vosr():
+    assert route_for("diffuse", _item(), preset="generative").model == "vosr2"
+    assert route_for("ui", _item(), preset="generative").model == "vosr2"
+
+def test_anime_preset_routes_anime_model():
+    assert route_for("diffuse", _item(), preset="anime").model == "realesrgan-anime"
+
 
 def test_normal_uses_normal_model():
     assert route_for("normal", _item()).model == "normal-rg0-bc1"

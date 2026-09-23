@@ -21,6 +21,11 @@ MODELS: dict[str, ModelSpec] = {
         filename="RealESRGAN_x4plus.pth",
         scale=4,
     ),
+    "realesrgan-anime": ModelSpec(
+        url="https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6b.pth",
+        filename="RealESRGAN_x4plus_anime_6b.pth",
+        scale=4,
+    ),
     "remacri": ModelSpec(
         url="https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/main/4x_foolhardy_Remacri.pth",
         filename="4x_foolhardy_Remacri.pth",
