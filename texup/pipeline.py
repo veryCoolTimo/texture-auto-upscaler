@@ -32,8 +32,21 @@ def _write_compare(out_dir: Path, klass: str, key: str, before: np.ndarray, afte
     Image.fromarray(canvas, "RGBA").save(dst)
 
 
-def _cache_path(cache_dir: Path, content_sha: str, model: str | None, max_size: int) -> Path:
-    return cache_dir / f"{content_sha}-{model or 'classic'}-{max_size}.png"
+def _cache_path(cache_dir: Path, content_sha: str, model: str | None, max_size: int,
+                variant: str = "") -> Path:
+    tag = f"-{variant}" if variant else ""
+    return cache_dir / f"{content_sha}-{model or 'classic'}{tag}-{max_size}.png"
+
+
+def _cache_variant(route, item) -> str:
+    """Cache variant: route.variant, plus 'afill1' for model routes whose input has alpha == 0 texels
+    (their RGB is replaced by fill_transparent_rgb before the network, so the output differs from
+    entries cached before the fill existed). Inputs without alpha == 0 texels are unaffected by the
+    fill and keep the old key."""
+    v = route.variant
+    if route.model is not None and bool((item.pixels[..., 3] == 0).any()):
+        v = f"{v}-afill1" if v else "afill1"
+    return v
 
 
 # Small same-size textures sharing a model get stacked into one GPU forward pass.
@@ -176,7 +189,7 @@ def process(prj: Project, out_dir: Path, *, only: list[str] | None = None,
                     route = route_for(r["klass"], item, preset)
                     content_sha = item.meta.get("content_sha")
                     cache_file = (
-                        _cache_path(cache_dir, content_sha, route.model, max_size)
+                        _cache_path(cache_dir, content_sha, route.model, max_size, _cache_variant(route, item))
                         if content_sha else None
                     )
                     if cache_file is not None and cache_file in mem_cache:
@@ -186,7 +199,9 @@ def process(prj: Project, out_dir: Path, *, only: list[str] | None = None,
                         mem_cache[cache_file] = up
                         _record_result(r, inner, item, route, up, cache_file, False, True)
                     elif route.model is None:
-                        up = resize_classic(item.pixels, 4)
+                        up = (route.resize or resize_classic)(item.pixels, 4)
+                        if route.post:
+                            up = route.post(up)
                         _record_result(r, inner, item, route, up, cache_file, cache_file is not None, False)
                     else:
                         if route.model not in engines:

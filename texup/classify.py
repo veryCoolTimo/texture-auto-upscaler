@@ -28,6 +28,25 @@ def _stem(item: TextureItem) -> str:
     return re.sub(r"_(NOMIP|HQ|LQ)$", "", name, flags=re.I)
 
 
+def _looks_like_normal_map(item: TextureItem) -> bool:
+    """Content check for the "normal" name signal: a tangent-space map decodes to mostly
+    unit-length vectors with a high Z (mean blue). UI icons named "*_normal" (a button
+    state), greyscale "_bump" height maps and coloured "_n" art fail this."""
+    fmt = item.meta.get("format")
+    if fmt == "BC5" or item.meta.get("tex"):
+        return True  # RG / DXT5nm layouts have no usable blue channel; trust the format
+    px = item.pixels
+    sample = px[:: max(1, px.shape[0] // 64), :: max(1, px.shape[1] // 64)]
+    rgb = sample[..., :3].reshape(-1, 3).astype(np.float32)
+    if fmt == "DXT5" and rgb[:, 0].mean() > 230 and rgb[:, 2].mean() > 230:
+        # DXT5nm swizzle: X in alpha, Y in green
+        xy = np.stack([sample[..., 3].ravel(), sample[..., 1].ravel()], axis=1).astype(np.float32)
+        return bool(100 < xy[:, 0].mean() < 160 and 100 < xy[:, 1].mean() < 160)
+    length = np.linalg.norm(rgb / 127.5 - 1.0, axis=1)
+    unit_fraction = float((np.abs(length - 1.0) < 0.2).mean())
+    return unit_fraction >= 0.5 and float(rgb[:, 2].mean()) >= 150
+
+
 def classify(item: TextureItem) -> Classification:
     votes: dict[str, float] = {k: 0.0 for k in CLASSES}
     stem = _stem(item)
@@ -37,7 +56,7 @@ def classify(item: TextureItem) -> Classification:
     # 1. Имя и путь — сильнейший сигнал
     if _FONT_RE.search(base):
         votes["font"] += 2.0
-    if _NORMAL_RE.search(base):
+    if _NORMAL_RE.search(base) and _looks_like_normal_map(item):
         votes["normal"] += 2.0
     if _SPEC_RE.search(base):
         votes["material"] += 2.0

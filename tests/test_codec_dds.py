@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from texup.codecs import find_codec
-from texup.codecs.bcn import build_mip_chain, decode_bcn, encode_bcn, mip_levels_for
+from texup.codecs.bcn import bcn_size, build_mip_chain, decode_bcn, encode_bcn, mip_levels_for
 
 
 def _gradient(w, h):
@@ -127,3 +127,67 @@ def test_dds_dxt1_mip_chain_exact(tmp_path):
     decoded_mean = mip1_decoded.astype(int).mean()
     original_mean = orig_downsampled.mean()
     assert abs(decoded_mean - original_mean) < 60
+
+
+def _dxt1_cutout(w=16, h=16):
+    """Opaque gradient with a transparent disc-ish region and one fully transparent block."""
+    rgba = _gradient(w, h)
+    rgba[2:7, 3:9, 3] = 0  # straddles block boundaries
+    rgba[8:12, 8:12, 3] = 0  # exactly one block
+    return rgba
+
+
+def test_dxt1_alpha_roundtrip():
+    rgba = _dxt1_cutout()
+    back = decode_bcn(encode_bcn(rgba, "DXT1"), 16, 16, "DXT1")
+    assert np.array_equal(back[..., 3] == 0, rgba[..., 3] == 0)
+    assert set(np.unique(back[..., 3])) == {0, 255}
+    opaque = rgba[..., 3] == 255
+    err = np.abs(back[..., :3].astype(int) - rgba[..., :3].astype(int))[opaque].mean()
+    assert err < 12
+
+
+def test_dxt1_alpha_blocks_use_three_colour_mode():
+    rgba = _dxt1_cutout()
+    blocks = np.frombuffer(encode_bcn(rgba, "DXT1"), dtype=np.uint8).reshape(-1, 8)
+    c0 = blocks[:, 0].astype(int) | blocks[:, 1].astype(int) << 8
+    c1 = blocks[:, 2].astype(int) | blocks[:, 3].astype(int) << 8
+    idx = np.frombuffer(blocks[:, 4:].tobytes(), dtype="<u4")
+    has_t = (rgba[..., 3] == 0).reshape(4, 4, 4, 4).any(axis=(1, 3)).ravel()
+    assert has_t.any() and not has_t.all()
+    for i in np.flatnonzero(has_t):
+        assert c0[i] <= c1[i]  # 3-colour mode
+        assert any(((int(idx[i]) >> 2 * k) & 3) == 3 for k in range(16))
+    for i in np.flatnonzero(~has_t):
+        assert c0[i] > c1[i] or c0[i] == c1[i]  # opaque blocks stay 4-colour (or flat)
+
+
+def test_dxt1_alpha_survives_dds_mips():
+    from texup.codecs.dds import DdsCodec
+
+    codec = DdsCodec()
+    rgba = _dxt1_cutout(32, 32)
+    rgba[:, 20:, 3] = 0
+    data = codec.build_dds(rgba, "DXT1", mip_levels_for(32, 32))
+    off, w = 128, 32
+    for lvl in range(mip_levels_for(32, 32)):
+        size = bcn_size(w, w, "DXT1")
+        back = decode_bcn(data[off : off + size], w, w, "DXT1")
+        assert set(np.unique(back[..., 3])) <= {0, 255}
+        if lvl < 3:  # right 12/32 of the image stays transparent at every level
+            assert (back[:, -(w * 12 // 32) :, 3] == 0).all()
+            assert (back[:, : w * 16 // 32 - 1, 3] == 255).any()
+        off += size
+        w = max(1, w // 2)
+
+
+def test_dxt1_opaque_unchanged():
+    # Opaque input must take the plain ispc_texcomp BC1 path, byte-for-byte.
+    import ispc_texcomp as itc
+
+    rgba = _gradient(16, 8)
+    rgba[..., 1] = np.arange(128).reshape(8, 16)
+    ref = bytes(itc.compress_blocks_bc1(itc.RGBASurface(rgba.tobytes(), 16, 8, stride=64)))[:64]
+    assert encode_bcn(rgba, "DXT1") == ref
+    back = decode_bcn(ref, 16, 8, "DXT1")
+    assert (back[..., 3] == 255).all()

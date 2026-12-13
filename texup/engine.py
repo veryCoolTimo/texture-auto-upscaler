@@ -4,6 +4,8 @@ import numpy as np
 import torch
 from PIL import Image
 
+from texup.alphafill import fill_transparent_rgb
+
 
 def pick_device() -> str:
     if torch.backends.mps.is_available():
@@ -112,7 +114,7 @@ class Upscaler:
         return out
 
     def run(self, rgba: np.ndarray, max_size: int = 4096) -> np.ndarray:
-        rgb_up = self._run_rgb(rgba[..., :3])
+        rgb_up = self._run_rgb(fill_transparent_rgb(rgba))
         return self._finish(rgb_up, rgba[..., 3], max_size)
 
     @torch.inference_mode()
@@ -125,7 +127,7 @@ class Upscaler:
         if not rgbas:
             return []
         try:
-            rgb_ups = self._infer_batch([rgba[..., :3] for rgba in rgbas])
+            rgb_ups = self._infer_batch([fill_transparent_rgb(rgba) for rgba in rgbas])
         except RuntimeError as e:  # OOM: fall back to processing items one at a time
             if "memory" not in str(e).lower():
                 raise

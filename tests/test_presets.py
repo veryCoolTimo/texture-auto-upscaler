@@ -29,7 +29,7 @@ def test_detailed_routes_remacri_default():
 
 
 def test_normal_and_font_ignore_preset():
-    assert route_for("normal", _item(), preset="faithful").model == "normal-rg0-bc1"
+    assert route_for("normal", _item(), preset="faithful").model is None
     assert route_for("font", _item(), preset="faithful").model is None
 
 
