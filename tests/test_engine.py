@@ -168,3 +168,49 @@ def test_run_batch_oom_falls_back_to_individual_run():
     assert len(out) == 3
     for o in out:
         assert o.shape == (64, 64, 4)
+
+
+class Blur4x(torch.nn.Module):
+    """A 3x3 box blur then 4x nearest: stands in for a network with a receptive field."""
+
+    def forward(self, x):
+        x = torch.nn.functional.avg_pool2d(x, 3, stride=1, padding=1, count_include_pad=False)
+        return torch.nn.functional.interpolate(x, scale_factor=4, mode="nearest")
+
+
+def _cutout(color=(200, 150, 60)):
+    px = np.zeros((16, 16, 4), dtype=np.uint8)  # black under transparent texels
+    px[4:12, 4:12] = (*color, 255)
+    return px
+
+
+def test_fill_transparent_rgb_leaves_visible_texels_and_alpha_alone():
+    from texup.alphafill import fill_transparent_rgb
+
+    px = _cutout()
+    px[0, 0] = (9, 9, 9, 1)  # barely visible texel keeps its colour
+    rgb = fill_transparent_rgb(px)
+    assert np.array_equal(rgb[px[..., 3] > 0], px[..., :3][px[..., 3] > 0])
+    assert (rgb[12:, 12:] == (200, 150, 60)).all()  # holes next to the cutout take its colour
+    assert rgb[15, 0].tolist() != [0, 0, 0]  # far holes are filled too
+
+
+def test_fill_transparent_rgb_opaque_or_empty_unchanged():
+    from texup.alphafill import fill_transparent_rgb
+
+    px = _rgba(8, 8)
+    assert np.array_equal(fill_transparent_rgb(px), px[..., :3])
+    px[..., 3] = 0
+    assert np.array_equal(fill_transparent_rgb(px), px[..., :3])
+
+
+def test_no_dark_fringe_at_cutout_edge():
+    up = Upscaler(Blur4x(), scale=4, device="cpu")
+    out = up.run(_cutout())
+    opaque = out[..., 3] == 255
+    assert opaque.any()
+    # Blurred against black the opaque edge would darken; filled, it stays the cutout's colour.
+    assert np.abs(out[..., :3][opaque].astype(int) - (200, 150, 60)).max() <= 1
+    # Same through the batch path.
+    out_b = up.run_batch([_cutout()])[0]
+    assert np.array_equal(out_b, out)
