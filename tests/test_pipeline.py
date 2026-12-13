@@ -259,3 +259,22 @@ def test_compare_sheets_skip_cache_hits(tmp_path):
     assert stats["done"] == 2
     compare_files = list((out / "_compare").rglob("*.png"))
     assert len(compare_files) == 1  # only the fresh one, not the cache hit
+
+
+def test_cache_variant_marks_alpha_fill_inputs():
+    from pathlib import Path
+    from texup.codecs.base import TextureItem
+    from texup.pipeline import _cache_variant
+    from texup.router import Route
+
+    def item(alpha):
+        px = np.zeros((4, 4, 4), dtype=np.uint8)
+        px[..., 3] = alpha
+        return TextureItem(Path("a.dds"), None, "dds", px, {})
+
+    model_route = Route("remacri")
+    assert _cache_variant(model_route, item(255)) == ""
+    assert _cache_variant(model_route, item(128)) == ""
+    assert _cache_variant(model_route, item(0)) == "afill1"
+    assert _cache_variant(Route("remacri", variant="x"), item(0)) == "x-afill1"
+    assert _cache_variant(Route(None), item(0)) == ""

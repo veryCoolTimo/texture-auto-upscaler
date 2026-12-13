@@ -38,6 +38,17 @@ def _cache_path(cache_dir: Path, content_sha: str, model: str | None, max_size: 
     return cache_dir / f"{content_sha}-{model or 'classic'}{tag}-{max_size}.png"
 
 
+def _cache_variant(route, item) -> str:
+    """Cache variant: route.variant, plus 'afill1' for model routes whose input has alpha == 0 texels
+    (their RGB is replaced by fill_transparent_rgb before the network, so the output differs from
+    entries cached before the fill existed). Inputs without alpha == 0 texels are unaffected by the
+    fill and keep the old key."""
+    v = route.variant
+    if route.model is not None and bool((item.pixels[..., 3] == 0).any()):
+        v = f"{v}-afill1" if v else "afill1"
+    return v
+
+
 # Small same-size textures sharing a model get stacked into one GPU forward pass.
 BATCH = 8
 
@@ -178,7 +189,7 @@ def process(prj: Project, out_dir: Path, *, only: list[str] | None = None,
                     route = route_for(r["klass"], item, preset)
                     content_sha = item.meta.get("content_sha")
                     cache_file = (
-                        _cache_path(cache_dir, content_sha, route.model, max_size, route.variant)
+                        _cache_path(cache_dir, content_sha, route.model, max_size, _cache_variant(route, item))
                         if content_sha else None
                     )
                     if cache_file is not None and cache_file in mem_cache:
