@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 
 from texup.codecs.base import TextureItem
-from texup.router import mtf_ag_pack, mtf_ag_unpack, renormalize, resize_classic, route_for
+from texup.router import mtf_ag_pack, mtf_ag_unpack, resize_classic, resize_normal, route_for
 
 
 def _item(meta=None):
@@ -26,21 +26,13 @@ def test_diffuse_uses_remacri():
     assert route_for("diffuse", _item()).model == "remacri"
 
 
-def test_normal_uses_normal_model():
-    assert route_for("normal", _item()).model == "normal-rg0-bc1"
+def test_normal_uses_plain_resize():
+    assert route_for("normal", _item()).model is None
 
 
 def test_resize_classic():
     px = np.zeros((4, 4, 4), dtype=np.uint8)
     assert resize_classic(px, 4).shape == (16, 16, 4)
-
-
-def test_renormalize_unit_length():
-    px = np.zeros((2, 2, 4), dtype=np.uint8)
-    px[..., 0] = 128  # x ~ 0
-    px[..., 1] = 128  # y ~ 0
-    out = renormalize(px)
-    assert np.all(out[..., 2] >= 250)  # z ~ 1 -> B ~ 255
 
 
 def test_mtf_ag_swizzle_roundtrip():
@@ -64,6 +56,6 @@ def test_mtf_dxt5_normal_gets_swizzle_route():
     assert r.pre is mtf_ag_unpack and r.post is mtf_ag_pack
 
 
-def test_normal_default_route_has_renormalize_post():
+def test_normal_default_route_uses_length_preserving_resize():
     r = route_for("normal", _item())
-    assert r.post is renormalize and r.pre is None
+    assert r.model is None and r.post is None and r.resize is resize_normal

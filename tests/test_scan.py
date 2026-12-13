@@ -13,7 +13,9 @@ def _make_game(tmp_path):
     (game / "ui").mkdir(parents=True)
     rgba = np.zeros((16, 16, 4), dtype=np.uint8)
     rgba[..., 3] = 255
-    Image.fromarray(rgba, "RGBA").save(game / "wall_n.png")
+    normal = np.zeros_like(rgba)
+    normal[:] = (128, 128, 255, 255)  # a real (flat) normal map; the classifier checks content
+    Image.fromarray(normal, "RGBA").save(game / "wall_n.png")
     Image.fromarray(rgba, "RGBA").save(game / "ui" / "button.png")
     (game / "readme.txt").write_text("not a texture")
     (game / "broken.png").write_bytes(b"garbage")

@@ -24,7 +24,9 @@ def _game(tmp_path, n_diffuse=3):
     rgba[..., 3] = 255
     for i in range(n_diffuse):
         Image.fromarray(rgba, "RGBA").save(game / f"tex{i}_d.png")
-    Image.fromarray(rgba, "RGBA").save(game / "wall_n.png")
+    normal = np.zeros_like(rgba)
+    normal[:] = (128, 128, 255, 255)  # a real (flat) normal map; the classifier checks content
+    Image.fromarray(normal, "RGBA").save(game / "wall_n.png")
     return game
 
 
@@ -202,7 +204,7 @@ def test_batches_same_size_textures_in_one_source(tmp_path):
 
 def test_batch_post_hook_failure_isolated_from_siblings(tmp_path, monkeypatch):
     base = np.zeros((8, 8, 4), dtype=np.uint8)
-    base[..., 2] = 255  # flat "pointing up" normal map (z=255)
+    base[..., :3] = (128, 128, 255)  # flat "pointing up" normal map
     base[..., 3] = 255
     bad = base.copy()
     bad[0, 0, 0] = 123  # sentinel: post-hook raises when it sees this
@@ -221,15 +223,18 @@ def test_batch_post_hook_failure_isolated_from_siblings(tmp_path, monkeypatch):
     out = tmp_path / "out"
     prj = scan_game(game, out)
 
-    import texup.router as router_mod
-    original_renormalize = router_mod.renormalize
+    import texup.pipeline as pipeline_mod
+    from texup.router import Route
 
-    def flaky_renormalize(rgba):
+    def flaky_post(rgba):
         if rgba[0, 0, 0] == 123:
             raise RuntimeError("boom")
-        return original_renormalize(rgba)
+        return rgba
 
-    monkeypatch.setattr(router_mod, "renormalize", flaky_renormalize)
+    # Normals no longer use a model; give them a model route with a post hook so the
+    # batched post-processing path is still exercised.
+    monkeypatch.setattr(pipeline_mod, "route_for",
+                        lambda klass, item, preset=None: Route("normal-rg0-bc1", post=flaky_post))
 
     stats = process(prj, out, engine_factory=fake_factory)
     assert stats["failed"] == 1
